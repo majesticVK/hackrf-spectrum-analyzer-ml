@@ -87,7 +87,7 @@ H = -\frac{\sum_k p[k]\log_2 p[k]}{\log_2 N}
 $$
 
 $$
-\text{flatness} = \frac{\exp(\operatorname{mean}(\log P[k]))}{\operatorname{mean}(P[k])},\qquad
+\text{flatness} = \frac{\text{geometric mean of }P[k]}{\text{arithmetic mean of }P[k]},\qquad
 \text{RMS} = \sqrt{\operatorname{mean}(|x[n]|^2)}
 $$
 
