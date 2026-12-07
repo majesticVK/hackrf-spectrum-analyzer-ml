@@ -1,0 +1,31 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.build/
+.codex-finalizer/
+test.iq
+
+# Local RF capture data, prepared manifests, and experiment results
+dataset/captures/
+dataset/manifest.jsonl
+dataset/manifest.backup.*.jsonl
+dataset/cleaned/
+dataset/training/
+dataset/session_labels.json
+dataset/.feature_cache.json
+model_out/
+model_out2/
+models/
+test_mag/
+test_mag2/
+output/
+tmp/
+
+# Large datasets, Colab bundles, and trained-model artifacts
+*.zip
+*.npy
+*.keras
+*.h5
+*.onnx
+*.tflite
