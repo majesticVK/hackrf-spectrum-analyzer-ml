@@ -79,19 +79,17 @@ $$
 X[k] = \sum_{n=0}^{N-1} x[n]w[n]e^{-j2\pi kn/N},\qquad P[k] = |X[k]|^2
 $$
 
-where \(w[n]\) is the Hann window. The normalized spectrum is \(p[k] = P[k] / \sum_k P[k]\). From it, the feature extractor derives:
+where \(w[n]\) is the Hann window. The normalized spectrum is \(p[k] = P[k] / \sum_k P[k]\). From it, the feature extractor derives the spectral centroid \(C\) and normalized spectral entropy \(H\):
 
 $$
-\text{centroid} = \sum_k f_kp[k],\qquad
-H = -\frac{\sum_k p[k]\log_2 p[k]}{\log_2 N}
+C = \sum_k f_kp[k],\qquad H = -\frac{\sum_k p[k]\log_2 p[k]}{\log_2 N}
 $$
 
 $$
-\text{flatness} = \frac{\text{geometric mean of }P[k]}{\text{arithmetic mean of }P[k]},\qquad
-\text{RMS} = \sqrt{\operatorname{mean}(|x[n]|^2)}
+F = \frac{G}{A},\qquad R = \sqrt{\frac{1}{N}\sum_{n=0}^{N-1}|x[n]|^2}
 $$
 
-The occupied bandwidth is the span between the 0.5% and 99.5% cumulative-power points. Each tree chooses a threshold that reduces Gini impurity, and the forest averages the class probabilities returned by all trees:
+Here \(F\) is spectral flatness, \(G\) is the geometric mean of \(P[k]\), \(A\) is its arithmetic mean, and \(R\) is RMS. The occupied bandwidth is the span between the 0.5% and 99.5% cumulative-power points. Each tree chooses a threshold that reduces Gini impurity, and the forest averages the class probabilities returned by all trees:
 
 $$
 G = 1 - \sum_c p_c^2,\qquad
