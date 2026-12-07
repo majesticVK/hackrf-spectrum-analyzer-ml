@@ -28,6 +28,103 @@ flowchart LR
     TRAIN --> EXPORT["Keras model\noptional ONNX export"]
 ```
 
+## End-to-end workflow
+
+The desktop analyzer and the training workflow use the same IQ representation: a complex sample stream with its sample rate and center frequency. Recording metadata stays attached to each capture so training can be evaluated by independent recording session rather than by nearly identical adjacent windows.
+
+```mermaid
+flowchart TD
+    A["HackRF RX or simulation"] --> B["Complex IQ frames"]
+    B --> C["Window + Hann window + FFT"]
+    C --> D["Power spectrum, measurements\nand detected RF regions"]
+    D --> E["Spectrum and waterfall UI"]
+    B --> F["Record verified label,\nfrequency, sample rate and session ID"]
+    F --> G["Raw IQ + JSON metadata\n+ JSONL manifest"]
+    G --> H["Quality audit\ninvalid data, clipping, duplicates, outliers"]
+    H --> I["Accepted session-aware manifest"]
+    I --> J["Train / validation / test\nsplit by session"]
+    J --> K["Random Forest on engineered features"]
+    J --> L["Optional STFT + VGG CNN"]
+    K --> M["feature_model.json\nfor lightweight live inference"]
+    L --> N["Keras / optional ONNX model"]
+    M --> O["Live classification display"]
+    N --> O
+```
+
+## Signal-classification pipeline
+
+The repository supports two complementary learning paths. The feature-based Random Forest is the practical default for a modest local dataset: it trains quickly on CPU and uses interpretable, power-invariant signal-shape features. The CNN path uses full-complex STFT features when enough independently captured sessions are available.
+
+```mermaid
+flowchart LR
+    IQ["Verified labelled IQ capture"] --> PRE["Validate and clean\nDC / clipping / duplicate checks"]
+    PRE --> SPLIT["Keep each session in exactly\none split to prevent leakage"]
+    SPLIT --> FEAT["10 engineered features\nfrom IQ and FFT"]
+    FEAT --> RF["Balanced-bootstrap\nRandom Forest"]
+    RF --> JSON["Portable JSON forest\nNumpy-only live inference"]
+    SPLIT --> STFT["Complex STFT\nreal + imaginary channels"]
+    STFT --> CNN["Compact VGG-style CNN"]
+    CNN --> KERAS["Keras model\noptional ONNX export"]
+    JSON --> REPORT["Per-class recall, confusion matrix\nand held-out test report"]
+    KERAS --> REPORT
+```
+
+### Random Forest feature set
+
+The Random Forest trains on the following descriptors: occupied 99% bandwidth, spectral flatness, spectral entropy, spectral centroid, peak-to-RMS ratio, envelope variation, I/Q correlation, zero-sample fraction, DC ratio, and I/Q imbalance. Absolute receive power is intentionally omitted from the default model because it can cause a classifier to memorize antenna distance, gain, or recording session instead of waveform shape.
+
+For an IQ window \(x[n]\), the main signal-processing quantities are:
+
+$$
+X[k] = \sum_{n=0}^{N-1} x[n]w[n]e^{-j2\pi kn/N},\qquad P[k] = |X[k]|^2
+$$
+
+where \(w[n]\) is the Hann window. The normalized spectrum is \(p[k] = P[k] / \sum_k P[k]\). From it, the feature extractor derives:
+
+$$
+\text{centroid} = \sum_k f_kp[k],\qquad
+H = -\frac{\sum_k p[k]\log_2 p[k]}{\log_2 N}
+$$
+
+$$
+\text{flatness} = \frac{\exp(\operatorname{mean}(\log P[k]))}{\operatorname{mean}(P[k])},\qquad
+\text{RMS} = \sqrt{\operatorname{mean}(|x[n]|^2)}
+$$
+
+The occupied bandwidth is the span between the 0.5% and 99.5% cumulative-power points. Each tree chooses a threshold that reduces Gini impurity, and the forest averages the class probabilities returned by all trees:
+
+$$
+G = 1 - \sum_c p_c^2,\qquad
+\hat{p}(c\mid z) = \frac{1}{T}\sum_{t=1}^{T}\hat{p}_t(c\mid z)
+$$
+
+This is a useful baseline for improving generalization, but an apparent high score is not meaningful unless the held-out recordings come from sessions that were never used for training.
+
+### Train the feature classifier
+
+After collecting verified labels and preparing a session-safe manifest, train the portable Random Forest model:
+
+```powershell
+python tools/prepare_training_manifest.py --dataset dataset --task signal
+python training/train_feature_classifier.py `
+  --manifest dataset/training/<timestamp>/manifest.jsonl `
+  --output models/feature_rf
+```
+
+The trainer writes `feature_model.json`, class labels, feature importance, a confusion matrix, per-class recall, and held-out test metrics. The model is deliberately stored as JSON so the live desktop can run inference with NumPy and does not require TensorFlow.
+
+## 2.4 GHz classification status
+
+| Signal family | Intended label | Current status |
+|---|---|---|
+| Wi-Fi at 2.4 GHz | `wifi_2g4` | A target class when captures have verified ground truth |
+| Cellular / 4G | `4g` | A target class only when the capture label is verified |
+| Bluetooth | `bluetooth` | Collected as a separate fine-grained class, but needs more independent sessions |
+| RC-drone control | `rc_drone` | Collected as a separate fine-grained class, but needs more independent sessions |
+| Bluetooth + RC drone | `2.4 GHz hopper` | The responsible reporting group when both labels are present |
+
+Bluetooth and RC-drone controllers can both use frequency-hopping behavior in the same 2.4 GHz spectrum. Separating them reliably is still an open problem in this project. Until a sufficiently varied, independently captured dataset demonstrates strong per-class recall, the application groups them as **2.4 GHz hopper** instead of turning a weak fine-grained prediction into a misleading drone alert. No final accuracy value is claimed in this repository.
+
 ## Quick start
 
 ```powershell
